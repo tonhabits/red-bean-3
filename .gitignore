@@ -1,0 +1,28 @@
+# ===== Build artifacts =====
+build/
+*.exe
+*.obj
+*.pdb
+*.ilk
+
+# ===== Runtime data & vault cartridges =====
+vault/
+raw_data/
+*.rbn
+*.rbn.state
+*.rbn_delta
+
+# ===== Editor / OS =====
+.vs/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# ===== Local credential files - never commit =====
+*.git-credentials
+.git-credentials
+
+# ===== Logs & temp =====
+*.log
+tmp/

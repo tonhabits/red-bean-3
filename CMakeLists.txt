@@ -1,0 +1,29 @@
+cmake_minimum_required(VERSION 3.20)
+project(redbean CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+if(MSVC)
+  add_compile_options(/W4 /permissive-)
+else()
+  add_compile_options(-Wall -Wextra -Werror)
+endif()
+
+add_library(redbean_core
+  src/core/crc64.cpp
+  src/core/sha256.cpp
+  src/vault/merkle_vault.cpp
+)
+target_include_directories(redbean_core PUBLIC src)
+
+add_executable(redbean src/main.cpp)
+target_link_libraries(redbean PRIVATE redbean_core)
+
+enable_testing()
+foreach(t test_crc64 test_sha256 test_merkle_vault)
+  add_executable(${t} tests/${t}.cpp)
+  target_link_libraries(${t} PRIVATE redbean_core)
+  add_test(NAME ${t} COMMAND ${t})
+endforeach()
