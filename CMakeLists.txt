@@ -14,7 +14,9 @@ endif()
 add_library(redbean_core
   src/core/crc64.cpp
   src/core/sha256.cpp
+  src/core/logic_engine.cpp
   src/vault/merkle_vault.cpp
+  src/vault/vault_store.cpp
 )
 target_include_directories(redbean_core PUBLIC src)
 
@@ -22,7 +24,7 @@ add_executable(redbean src/main.cpp)
 target_link_libraries(redbean PRIVATE redbean_core)
 
 enable_testing()
-foreach(t test_crc64 test_sha256 test_merkle_vault)
+foreach(t test_crc64 test_sha256 test_logic_engine test_merkle_vault test_vault_store)
   add_executable(${t} tests/${t}.cpp)
   target_link_libraries(${t} PRIVATE redbean_core)
   add_test(NAME ${t} COMMAND ${t})

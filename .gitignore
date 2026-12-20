@@ -6,7 +6,7 @@ build/
 *.ilk
 
 # ===== Runtime data & vault cartridges =====
-vault/
+/vault/
 raw_data/
 *.rbn
 *.rbn.state

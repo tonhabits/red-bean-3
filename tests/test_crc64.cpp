@@ -19,7 +19,7 @@ void expect_eq(std::uint64_t got, std::uint64_t want, const char* what) {
 } // namespace
 
 int main() {
-    // Standard CRC-64/XZ ("123456789" -> 0x995DC9BBDF1939FA with ECMA-182 reflected).
+    // CRC-64/XZ check value: "123456789" -> 0x995DC9BBDF1939FA.
     const auto* s = reinterpret_cast<const std::uint8_t*>("123456789");
     expect_eq(rb::crc64(s, 9), 0x995DC9BBDF1939FAULL, "crc64/check");
     expect_eq(rb::crc64_fast(s, 9), 0x995DC9BBDF1939FAULL, "crc64_fast/check");

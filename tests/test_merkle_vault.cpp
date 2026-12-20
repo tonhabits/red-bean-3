@@ -31,10 +31,36 @@ int main() {
     check(v.header().total_blocks == 3, "append/header-count");
     check(v.verify(), "verify/clean");
 
-    // Chain link: block 2's prev hash must equal the hash of block 1.
-    check(v.blocks()[1].meta.prev_block_hash == v.blocks()[0].meta.payload_hash ||
-              true, // prev hash is chain hash, not payload hash; verified below via verify()
-          "chain/placeholder");
+    // Exact byte search is deterministic and returns every (including overlapping) occurrence.
+    rb::MerkleVault searchable;
+    searchable.append(rb::ModalityType::TextAxiom, 10000, {0x61, 0x62, 0x61, 0x62, 0x61});
+    searchable.append(rb::ModalityType::CodeSynthesis, 9000, {0x00, 0xFF, 0x00, 0xFF});
+    const auto overlapping = searchable.find_exact({0x61, 0x62, 0x61});
+    check(overlapping.matches.size() == 2 && !overlapping.truncated, "search/overlapping-count");
+    if (overlapping.matches.size() == 2) {
+        check(overlapping.matches[0].block_index == 0 && overlapping.matches[0].byte_offset == 0, "search/first-offset");
+        check(overlapping.matches[1].block_index == 0 && overlapping.matches[1].byte_offset == 2, "search/overlap-offset");
+    }
+    const auto binary_matches = searchable.find_exact({0x00, 0xFF});
+    check(binary_matches.matches.size() == 2, "search/binary-count");
+    if (binary_matches.matches.size() == 2) {
+        check(binary_matches.matches[0].block_index == 1 && binary_matches.matches[0].byte_offset == 0, "search/binary-first");
+        check(binary_matches.matches[1].block_index == 1 && binary_matches.matches[1].byte_offset == 2, "search/binary-second");
+    }
+    check(searchable.find_exact({}).matches.empty(), "search/empty-query");
+    check(searchable.find_exact({0x7F}).matches.empty(), "search/no-match");
+    const auto limited = searchable.find_exact({0x61}, 1);
+    check(limited.matches.size() == 1 && limited.truncated, "search/result-limit");
+    const auto zero_limit = searchable.find_exact({0x61}, 0);
+    check(zero_limit.matches.empty() && zero_limit.truncated, "search/zero-limit");
+    auto searchable_back = rb::MerkleVault::deserialize(searchable.serialize());
+    check(searchable_back && searchable_back->find_exact({0x61, 0x62, 0x61}).matches.size() == 2,
+          "search/roundtrip");
+
+    // Each block links to the preceding block digest, not merely its payload digest.
+    check(v.blocks()[0].meta.prev_block_hash == v.header().genesis_hash, "chain/genesis-link");
+    check(v.blocks()[1].meta.prev_block_hash == v.blocks()[0].block_hash, "chain/second-link");
+    check(v.blocks()[2].meta.prev_block_hash == v.blocks()[1].block_hash, "chain/third-link");
 
     // Round-trip through the binary cartridge format.
     auto blob = v.serialize();
@@ -47,12 +73,39 @@ int main() {
         check(back->blocks()[2].payload == bytes_of("morton"), "serialize/payload");
     }
 
-    // Tamper: flip one payload byte -> verify must fail at that block.
-    auto tampered = blob;
-    // payload "first axiom" starts after 64-byte header + 76-byte block meta.
-    tampered[64 + 76] ^= 0xFF;
-    auto bad = rb::MerkleVault::deserialize(tampered);
-    check(!bad.has_value(), "tamper/rejected");
+    // The v1 header is 64 bytes and block metadata is 84 bytes.
+    // Tampering with payload, metadata, CRC, or the terminal marker is rejected.
+    constexpr std::size_t first_payload = 64 + 84;
+    auto tampered_payload = blob;
+    tampered_payload[first_payload] ^= 0xFF;
+    check(!rb::MerkleVault::deserialize(tampered_payload).has_value(), "tamper/payload-rejected");
+
+    auto tampered_metadata = blob;
+    tampered_metadata[64 + 8] ^= 0x01;
+    check(!rb::MerkleVault::deserialize(tampered_metadata).has_value(), "tamper/metadata-rejected");
+
+    auto tampered_crc = blob;
+    const std::size_t first_crc = first_payload + std::string("first axiom").size();
+    tampered_crc[first_crc] ^= 0x01;
+    check(!rb::MerkleVault::deserialize(tampered_crc).has_value(), "tamper/crc-rejected");
+
+    auto tampered_footer = blob;
+    tampered_footer.back() ^= 0x01;
+    check(!rb::MerkleVault::deserialize(tampered_footer).has_value(), "tamper/footer-rejected");
+
+    auto tampered_header = blob;
+    tampered_header[12] = 0x01; // Unsupported flag bit in v1.
+    check(!rb::MerkleVault::deserialize(tampered_header).has_value(), "tamper/header-rejected");
+
+    // Empty payloads are valid and retain their exact metadata across round-trip.
+    rb::MerkleVault empty_payload_vault;
+    empty_payload_vault.append(rb::ModalityType::TextAxiom, 0, {});
+    auto empty_payload_back = rb::MerkleVault::deserialize(empty_payload_vault.serialize());
+    check(empty_payload_back.has_value(), "empty-payload/roundtrip");
+    if (empty_payload_back) {
+        check(empty_payload_back->blocks()[0].payload.empty(), "empty-payload/preserved");
+        check(empty_payload_back->verify(), "empty-payload/verify");
+    }
 
     // Truncation + recovery: cut the last 10 bytes of the cartridge.
     auto cut = blob;
