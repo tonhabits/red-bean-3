@@ -1,5 +1,5 @@
 #pragma once
-// CRC64-ECMA-182 (reflected), used as per-block integrity checksum.
+// CRC-64/XZ (reflected ECMA polynomial, all-ones init/xorout), used as a per-block checksum.
 
 #include <cstddef>
 #include <cstdint>
