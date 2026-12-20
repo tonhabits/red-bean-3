@@ -1,5 +1,7 @@
 #include "core/grounded_reasoner.hpp"
 
+#include <algorithm>
+#include <iterator>
 #include <map>
 #include <set>
 #include <stdexcept>
@@ -55,6 +57,25 @@ GroundedInferenceResult GroundedReasoner::infer(const std::vector<SourcedFact>& 
         });
     }
     return result;
+}
+
+GroundedQueryResult GroundedReasoner::query(const std::vector<SourcedFact>& facts,
+                                           const std::vector<SourcedRule>& rules,
+                                           const std::string& proposition,
+                                           std::size_t max_derived_facts,
+                                           std::size_t max_rounds) const {
+    if (proposition.empty()) throw std::invalid_argument("query proposition must not be empty");
+    const auto closure = infer(facts, rules, max_derived_facts, max_rounds);
+    const auto found = std::lower_bound(closure.inference.known_facts.begin(),
+                                        closure.inference.known_facts.end(), proposition);
+    if (found != closure.inference.known_facts.end() && *found == proposition) {
+        const auto index = static_cast<std::size_t>(std::distance(closure.inference.known_facts.begin(), found));
+        return GroundedQueryResult{GroundedQueryStatus::Supported,
+                                   closure.provenance[index].supporting_block_indices};
+    }
+    return GroundedQueryResult{closure.inference.limit_reached ? GroundedQueryStatus::Incomplete
+                                                                : GroundedQueryStatus::NotFound,
+                               {}};
 }
 
 } // namespace rb

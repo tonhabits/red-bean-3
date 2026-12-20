@@ -33,6 +33,10 @@ bool modality_is(const VaultBlock& block, ModalityType expected) {
 
 } // namespace
 
+bool is_valid_proposition_id(std::string_view proposition) noexcept {
+    return is_atom(proposition);
+}
+
 std::optional<KnowledgeBase> decode_knowledge_vault(const MerkleVault& vault, std::string* error) {
     if (error) error->clear();
     if (!vault.verify()) {

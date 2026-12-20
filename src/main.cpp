@@ -35,6 +35,7 @@ int usage() {
         "  redbean vault-verify <cartridge.rbn>\n"
         "  redbean knowledge-check <cartridge.rbn>\n"
         "  redbean knowledge-infer <cartridge.rbn>\n"
+        "  redbean knowledge-query <cartridge.rbn> <proposition-id>\n"
         "modalities: text, code, cad, audio, vision, agent, tool\n");
     return 2;
 }
@@ -207,8 +208,13 @@ int main(int argc, char** argv) {
         return 0;
     }
 
-    if (command == "knowledge-check" || command == "knowledge-infer") {
-        if (argc != 3) return usage();
+    if (command == "knowledge-check" || command == "knowledge-infer" || command == "knowledge-query") {
+        const bool query_command = command == "knowledge-query";
+        if ((!query_command && argc != 3) || (query_command && argc != 4)) return usage();
+        if (query_command && !rb::is_valid_proposition_id(argv[3])) {
+            std::fprintf(stderr, "redbean: invalid proposition identifier\n");
+            return 2;
+        }
         auto vault = load_vault(argv[2]);
         if (!vault) return 1;
         std::string error;
@@ -224,6 +230,24 @@ int main(int argc, char** argv) {
         }
 
         const rb::GroundedReasoner reasoner;
+        if (query_command) {
+            const auto query = reasoner.query(knowledge->facts, knowledge->rules, argv[3]);
+            if (query.status == rb::GroundedQueryStatus::NotFound) {
+                std::printf("NULL\n");
+                return 0;
+            }
+            if (query.status == rb::GroundedQueryStatus::Incomplete) {
+                std::printf("INCOMPLETE: inference limit reached; absence is not established\n");
+                return 3;
+            }
+            std::printf("SUPPORTED\t%s\tblocks=", argv[3]);
+            for (std::size_t index = 0; index < query.supporting_block_indices.size(); ++index) {
+                if (index != 0) std::printf(",");
+                std::printf("%llu", static_cast<unsigned long long>(query.supporting_block_indices[index]));
+            }
+            std::printf("\n");
+            return 0;
+        }
         const auto result = reasoner.infer(knowledge->facts, knowledge->rules);
         std::set<std::string> derived;
         for (const auto& derivation : result.inference.derivations) derived.insert(derivation.conclusion);

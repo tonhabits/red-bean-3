@@ -22,6 +22,10 @@ std::vector<std::uint8_t> bytes_of(const std::string& text) {
 } // namespace
 
 int main() {
+    check(rb::is_valid_proposition_id("biology:bird_1"), "identifier/valid");
+    check(!rb::is_valid_proposition_id("bad identifier"), "identifier/reject-space");
+    check(!rb::is_valid_proposition_id(""), "identifier/reject-empty");
+
     rb::MerkleVault vault;
     vault.append(rb::ModalityType::TextAxiom, 10000, bytes_of("RBFACT1\tbird:tweety"));
     vault.append(rb::ModalityType::TextAxiom, 9500, bytes_of("RBFACT1\tsmall:tweety"));

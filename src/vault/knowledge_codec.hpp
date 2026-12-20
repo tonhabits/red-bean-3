@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace rb {
@@ -15,6 +16,8 @@ struct KnowledgeBase {
     std::vector<SourcedRule> rules;
     std::size_t ignored_block_count = 0;
 };
+
+[[nodiscard]] bool is_valid_proposition_id(std::string_view proposition) noexcept;
 
 // Decodes only the explicit Red Bean records documented in docs/knowledge-format.md.
 // Opaque non-record blocks are ignored; malformed reserved records reject the input.

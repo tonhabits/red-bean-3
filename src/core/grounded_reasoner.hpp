@@ -30,6 +30,17 @@ struct GroundedInferenceResult {
     std::vector<FactProvenance> provenance;
 };
 
+enum class GroundedQueryStatus {
+    Supported,
+    NotFound,
+    Incomplete,
+};
+
+struct GroundedQueryResult {
+    GroundedQueryStatus status = GroundedQueryStatus::NotFound;
+    std::vector<std::uint64_t> supporting_block_indices;
+};
+
 // Applies explicit rules to explicitly sourced propositions and propagates the
 // supporting block IDs through each selected derivation. It is not a truth checker.
 class GroundedReasoner {
@@ -38,6 +49,13 @@ class GroundedReasoner {
                                                 const std::vector<SourcedRule>& rules,
                                                 std::size_t max_derived_facts = 10000,
                                                 std::size_t max_rounds = 10000) const;
+
+    // An unsupported answer is definitive only when the inference closure completed.
+    [[nodiscard]] GroundedQueryResult query(const std::vector<SourcedFact>& facts,
+                                            const std::vector<SourcedRule>& rules,
+                                            const std::string& proposition,
+                                            std::size_t max_derived_facts = 10000,
+                                            std::size_t max_rounds = 10000) const;
 };
 
 } // namespace rb

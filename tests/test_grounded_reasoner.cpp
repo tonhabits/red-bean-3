@@ -66,6 +66,20 @@ int main() {
     check(limited.inference.limit_reached, "limit/reported");
     check(find_provenance(limited, "can-fly:tweety") != nullptr, "limit/derived-has-support");
 
+    const auto supported_query = reasoner.query(facts, rules, "owl-like:tweety");
+    check(supported_query.status == rb::GroundedQueryStatus::Supported &&
+              supported_query.supporting_block_indices == std::vector<std::uint64_t>({4, 5, 7, 12, 13}),
+          "query/supported-with-provenance");
+    const auto missing_query = reasoner.query(facts, rules, "can-run:tweety");
+    check(missing_query.status == rb::GroundedQueryStatus::NotFound &&
+              missing_query.supporting_block_indices.empty(), "query/definitive-not-found");
+    const auto limited_query = reasoner.query(facts, rules, "owl-like:tweety", 1);
+    check(limited_query.status == rb::GroundedQueryStatus::Incomplete,
+          "query/incomplete-never-claims-null");
+    const auto direct_under_limit = reasoner.query(facts, rules, "bird:tweety", 1);
+    check(direct_under_limit.status == rb::GroundedQueryStatus::Supported,
+          "query/known-fact-survives-incomplete-closure");
+
     if (failures == 0) std::printf("test_grounded_reasoner: all passed\n");
     return failures == 0 ? 0 : 1;
 }
