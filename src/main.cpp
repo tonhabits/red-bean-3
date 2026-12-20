@@ -3,6 +3,7 @@
 #endif
 #include "core/crc64.hpp"
 #include "core/sha256.hpp"
+#include "vault/knowledge_codec.hpp"
 #include "vault/merkle_vault.hpp"
 #include "vault/vault_store.hpp"
 
@@ -11,6 +12,7 @@
 #include <cstring>
 #include <filesystem>
 #include <optional>
+#include <set>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -31,6 +33,8 @@ int usage() {
         "  redbean vault-list <cartridge.rbn>\n"
         "  redbean vault-search <cartridge.rbn> <query-file>  exact byte search\n"
         "  redbean vault-verify <cartridge.rbn>\n"
+        "  redbean knowledge-check <cartridge.rbn>\n"
+        "  redbean knowledge-infer <cartridge.rbn>\n"
         "modalities: text, code, cad, audio, vision, agent, tool\n");
     return 2;
 }
@@ -201,6 +205,43 @@ int main(int argc, char** argv) {
         }
         std::printf("%zu match(es)%s\n", result.matches.size(), result.truncated ? " (results truncated at 100000)" : "");
         return 0;
+    }
+
+    if (command == "knowledge-check" || command == "knowledge-infer") {
+        if (argc != 3) return usage();
+        auto vault = load_vault(argv[2]);
+        if (!vault) return 1;
+        std::string error;
+        auto knowledge = rb::decode_knowledge_vault(*vault, &error);
+        if (!knowledge) {
+            std::fprintf(stderr, "redbean: knowledge schema invalid: %s\n", error.c_str());
+            return 1;
+        }
+        if (command == "knowledge-check") {
+            std::printf("OK: %zu fact(s), %zu rule(s), %zu opaque block(s) ignored\n",
+                        knowledge->facts.size(), knowledge->rules.size(), knowledge->ignored_block_count);
+            return 0;
+        }
+
+        const rb::GroundedReasoner reasoner;
+        const auto result = reasoner.infer(knowledge->facts, knowledge->rules);
+        std::set<std::string> derived;
+        for (const auto& derivation : result.inference.derivations) derived.insert(derivation.conclusion);
+        for (std::size_t index = 0; index < result.inference.known_facts.size(); ++index) {
+            const auto& proposition = result.inference.known_facts[index];
+            std::printf("%s\t%s\tblocks=", derived.contains(proposition) ? "DERIVED" : "FACT",
+                        proposition.c_str());
+            const auto& sources = result.provenance[index].supporting_block_indices;
+            for (std::size_t source = 0; source < sources.size(); ++source) {
+                if (source != 0) std::printf(",");
+                std::printf("%llu", static_cast<unsigned long long>(sources[source]));
+            }
+            std::printf("\n");
+        }
+        std::printf("Inference %s: %zu fact(s), %zu derivation(s)\n",
+                    result.inference.limit_reached ? "INCOMPLETE (limit reached)" : "COMPLETE",
+                    result.inference.known_facts.size(), result.inference.derivations.size());
+        return result.inference.limit_reached ? 3 : 0;
     }
 
     if (command == "vault-list" || command == "vault-verify") {
