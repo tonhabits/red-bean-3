@@ -3,7 +3,7 @@
 Red Bean 3 adalah proyek riset eksperimental untuk membangun mesin AI lokal yang mandiri, deterministik sejauh mungkin, dan memisahkan pemrosesan dari vault pengetahuan. Kode yang tersedia mencakup fondasi vault serta mesin inferensi simbolik kecil; ini **belum** model generatif atau AI umum.
 
 - **Arah riset, belum tercapai:** memisahkan pemrosesan dari memori fakta dan menjalankan sistem lokal yang hemat sumber daya.
-- **Sudah tersedia:** `core/logic_engine` melakukan forward-chaining deterministik pada aturan Horn eksplisit; ia tidak memahami bahasa alami atau menjamin bahwa fakta input benar.
+- **Sudah tersedia:** `core/logic_engine` melakukan forward-chaining deterministik pada aturan Horn eksplisit; `core/grounded_reasoner` merambatkan indeks blok sumber ke setiap hasil turunan. Keduanya tidak memahami bahasa alami atau menjamin bahwa fakta input benar.
 - **Belum diimplementasikan:** inti logika 33 MB, operasi SIMD/PEXT/PDEP sebagai model penalaran, retrieval semantik, pembelajaran parameter, dan kemampuan multimodal.
 - **Fondasi tersedia:** format `.rbn` berantai SHA-256 dengan blok bermodalitas dan checksum CRC-64/XZ. Operasi tambah blok bersifat append secara logis; penyimpanan file saat ini mengganti serialisasi cartridge secara atomik.
 - Setiap klaim performa atau akurasi harus dibuktikan melalui pengukuran dan pengujian yang dapat diulang.

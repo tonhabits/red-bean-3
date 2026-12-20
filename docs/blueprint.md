@@ -12,6 +12,7 @@ Mendemokratisasi AI tingkat tinggi: penalaran universal, multimodalitas, dan oto
 |---|---|
 | `hal/platform_hal.hpp` | Zero-copy mmap (POSIX/Windows/Wasm fallback), append-only lock (`FS_APPEND_FL` / `FILE_APPEND_DATA`), SIMD XOR/popcnt (AVX2/NEON) |
 | `core/logic_engine` | Inferensi Horn simbolik deterministik atas fakta dan aturan eksplisit; tanpa koneksi ke model/provider eksternal |
+| `core/grounded_reasoner` | Pelacakan provenance eksplisit dari blok sumber ke fakta awal dan hasil turunan; tidak menilai kredibilitas sumber |
 | `core/rubik_synth` | Sintesis permutasi bit dari seed primitif (XOR, ROTL64, PEXT, PDEP), state kubus 6x64-bit |
 | `core/state_vault` | Fixed-size recurrent state (ring 512 KB), O(1) memori terhadap panjang konteks |
 | `core/grammar_mask` | Bitmask grammar constraint (JSON, C++20, Rust, OpenSCAD, DXF, dll.) + strict grounding gate |
@@ -49,7 +50,7 @@ Mendemokratisasi AI tingkat tinggi: penalaran universal, multimodalitas, dan oto
 - **Ada dan teruji:** implementasi SHA-256 dan CRC-64/XZ; perintah CLI `hash`, `crc`, `vault-verify`; `.rbn` v1 dasar berurutan dengan append in-memory, serialisasi/deserialisasi ketat, pemeriksaan SHA-256 rantai, checksum CRC-64/XZ, serta penolakan truncation/tampering pada suite uji.
 - **Ada dan teruji setelah fondasi v1:** pemuatan file `.rbn` (batas 1 GiB), penyimpanan melalui temporary file + flush + atomic replace pada filesystem yang mendukungnya, serta CLI lokal untuk inisialisasi, menambahkan payload, mendaftar metadata blok, dan verifikasi.
 - **Ada dan teruji:** pencarian byte substring eksak KMP yang sensitif kapital, termasuk kecocokan tumpang tindih. CLI membatasi pola 1 MiB dan hasil 100.000; ini pemindaian linear per payload, bukan indeks atau retrieval semantik.
-- **Ada dan teruji:** `core/logic_engine`, forward-chaining atas aturan Horn eksplisit, keluaran deterministik terurut, jejak derivasi, serta batas jumlah derivasi/round. Ini mesin simbolik kecil, bukan pemahaman bahasa alami atau model generatif.
+- **Ada dan teruji:** `core/logic_engine` melakukan forward-chaining atas aturan Horn eksplisit, keluaran deterministik terurut, jejak derivasi, serta batas jumlah derivasi/round. `core/grounded_reasoner` menambahkan provenance blok sumber secara transitif. Ini mesin simbolik kecil, bukan pemahaman bahasa alami atau model generatif; indeks blok disediakan pemanggil dan tidak divalidasi terhadap file vault oleh modul ini.
 - **Belum ada:** indeks/RAG, kueri semantik, append fisik in-place, pemulihan prefix setelah crash, mmap, kompresi, daemon, belajar mandiri, web research, UI, model pembelajaran atau kemampuan multimodal. Tidak ada modul yang saat ini dapat menyimpulkan fakta atau belajar secara mandiri.
 - **Batas keamanan:** hash chain saja bukan autentikasi; apabila penyerang dapat mengubah seluruh file termasuk tip, dibutuhkan tanda tangan/MAC atau root tepercaya eksternal. Isi vault juga tidak otomatis benar/terverifikasi sumber.
 - **Format `.rbn` v1 yang diimplementasikan:** header 64 byte; tiap blok memakai metadata tetap 84 byte, payload, CRC-64/XZ 8 byte, digest SHA-256 32 byte, dan marker `ENDBLOCK` 8 byte. Semua integer little-endian. Genesis hash diturunkan dari label versi tetap. Versi ini masih fondasi dan belum menjanjikan kompatibilitas lintas versi.
