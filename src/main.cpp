@@ -5,6 +5,7 @@
 #include "core/sha256.hpp"
 #include "vault/knowledge_codec.hpp"
 #include "vault/merkle_vault.hpp"
+#include "vault/source_allowlist.hpp"
 #include "vault/vault_store.hpp"
 
 #include <charconv>
@@ -15,6 +16,7 @@
 #include <set>
 #include <string>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -35,7 +37,7 @@ int usage() {
         "  redbean vault-verify <cartridge.rbn>\n"
         "  redbean knowledge-check <cartridge.rbn>\n"
         "  redbean knowledge-infer <cartridge.rbn>\n"
-        "  redbean knowledge-query <cartridge.rbn> <proposition-id>\n"
+        "  redbean knowledge-query <cartridge.rbn> <proposition-id> [source-allowlist.rba]\n"
         "modalities: text, code, cad, audio, vision, agent, tool\n");
     return 2;
 }
@@ -69,9 +71,19 @@ std::optional<std::vector<std::uint8_t>> read_input(const char* path, std::strin
     return data;
 }
 
+std::string digest_hex(const rb::Sha256Digest& digest) {
+    constexpr char digits[] = "0123456789abcdef";
+    std::string result;
+    result.reserve(digest.size() * 2);
+    for (const auto byte : digest) {
+        result.push_back(digits[byte >> 4]);
+        result.push_back(digits[byte & 0x0F]);
+    }
+    return result;
+}
+
 void print_digest(const rb::Sha256Digest& digest) {
-    for (const auto byte : digest) std::printf("%02x", byte);
-    std::printf("\n");
+    std::printf("%s\n", digest_hex(digest).c_str());
 }
 
 const char* modality_name(rb::ModalityType modality) {
@@ -210,7 +222,7 @@ int main(int argc, char** argv) {
 
     if (command == "knowledge-check" || command == "knowledge-infer" || command == "knowledge-query") {
         const bool query_command = command == "knowledge-query";
-        if ((!query_command && argc != 3) || (query_command && argc != 4)) return usage();
+        if ((!query_command && argc != 3) || (query_command && (argc < 4 || argc > 5))) return usage();
         if (query_command && !rb::is_valid_proposition_id(argv[3])) {
             std::fprintf(stderr, "redbean: invalid proposition identifier\n");
             return 2;
@@ -231,6 +243,15 @@ int main(int argc, char** argv) {
 
         const rb::GroundedReasoner reasoner;
         if (query_command) {
+            std::optional<rb::SourceAllowlist> allowlist;
+            if (argc == 5) {
+                auto loaded_allowlist = rb::load_source_allowlist(argv[4], &error);
+                if (!loaded_allowlist) {
+                    std::fprintf(stderr, "redbean: invalid source allowlist: %s\n", error.c_str());
+                    return 1;
+                }
+                allowlist = std::move(*loaded_allowlist);
+            }
             const auto query = reasoner.query(knowledge->facts, knowledge->rules, argv[3]);
             if (query.status == rb::GroundedQueryStatus::NotFound) {
                 std::printf("NULL\n");
@@ -240,10 +261,28 @@ int main(int argc, char** argv) {
                 std::printf("INCOMPLETE: inference limit reached; absence is not established\n");
                 return 3;
             }
-            std::printf("SUPPORTED\t%s\tblocks=", argv[3]);
+            bool all_allowlisted = allowlist.has_value();
+            for (const auto block_index : query.supporting_block_indices) {
+                if (block_index >= vault->blocks().size()) {
+                    std::fprintf(stderr, "redbean: internal provenance index is outside the loaded vault\n");
+                    return 1;
+                }
+                const auto& source_block = vault->blocks()[static_cast<std::size_t>(block_index)];
+                if (!allowlist || !rb::is_source_allowlisted(*allowlist, source_block.meta.payload_hash)) {
+                    all_allowlisted = false;
+                }
+            }
+            const char* review_status = !allowlist ? "NOT_CONFIGURED" :
+                                       (all_allowlisted ? "LOCAL_ALLOWLISTED" : "PARTIAL_OR_UNREVIEWED");
+            std::printf("SUPPORTED\t%s\tsource_review=%s\tblocks=", argv[3], review_status);
             for (std::size_t index = 0; index < query.supporting_block_indices.size(); ++index) {
+                const auto block_index = query.supporting_block_indices[index];
+                const auto& source_block = vault->blocks()[static_cast<std::size_t>(block_index)];
+                const bool allowed = allowlist && rb::is_source_allowlisted(*allowlist, source_block.meta.payload_hash);
                 if (index != 0) std::printf(",");
-                std::printf("%llu", static_cast<unsigned long long>(query.supporting_block_indices[index]));
+                std::printf("%llu:%s:%s", static_cast<unsigned long long>(block_index),
+                            digest_hex(source_block.meta.payload_hash).c_str(),
+                            allowed ? "ALLOWLISTED" : "UNREVIEWED");
             }
             std::printf("\n");
             return 0;
