@@ -32,4 +32,4 @@ redbean knowledge-query facts.rbn biology:bird [sources.rba]
 - `source_review=LOCAL_ALLOWLISTED` means every supporting block's payload hash is in the supplied local allowlist; `PARTIAL_OR_UNREVIEWED` means one or more are absent; `NOT_CONFIGURED` means no policy was supplied.
 - `NULL` is emitted only after the complete inference closure does not contain the proposition. `INCOMPLETE` means the configured inference limit prevents a negative conclusion.
 
-The `.rba` file itself is ordinary local mutable text. A hostile local writer can change it, and there is no signature protecting the policy. For authenticity stronger than local manual pinning, a future signed policy with explicit key management is required; this version does not claim that guarantee.
+The `.rba` file itself is ordinary local mutable text. A hostile local writer can change it, and there is no signature protecting the policy. The next planned step is a detached signed manifest with explicit key management; its threat model and acceptance tests are in `docs/source-signature-design.md`. This version does not provide that guarantee.
