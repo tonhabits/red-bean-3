@@ -28,4 +28,4 @@ Format `.rbn` v1 saat ini merupakan format biner proyek yang baru; perubahan for
 
 - Tanpa Python/PyTorch/ONNX/Node.js di runtime inti.
 - Deterministik bit-reproducible untuk input dan seed yang sama.
-- Lisensi terbuka (MIT / Apache 2.0) sesuai dokumen sumber.
+- Lisensi: Apache-2.0 — lihat `LICENSE`.
