@@ -75,9 +75,24 @@ std::vector<RetrievalMatch> RetrievalIndex::search(const std::string& query, std
     if (normalized.empty() && query_tokens.empty()) return matches;
 
     std::set<std::size_t> candidates;
+    bool first_token = true;
     for (const auto& token : query_tokens) {
         const auto it = postings_.find(token);
-        if (it != postings_.end()) candidates.insert(it->second.begin(), it->second.end());
+        if (it == postings_.end()) {
+            candidates.clear();
+            break;
+        }
+        if (first_token) {
+            candidates.insert(it->second.begin(), it->second.end());
+            first_token = false;
+        } else {
+            std::set<std::size_t> intersection;
+            for (const std::size_t id : it->second) {
+                if (candidates.contains(id)) intersection.insert(id);
+            }
+            candidates.swap(intersection);
+        }
+        if (candidates.empty()) break;
     }
 
     for (const std::size_t id : candidates) {
