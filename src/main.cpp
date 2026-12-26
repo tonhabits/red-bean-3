@@ -2,6 +2,7 @@
 #define _CRT_SECURE_NO_WARNINGS
 #endif
 #include "core/crc64.hpp"
+#include "core/retrieval_index.hpp"
 #include "core/sha256.hpp"
 #include "vault/knowledge_codec.hpp"
 #include "vault/merkle_vault.hpp"
@@ -35,6 +36,7 @@ int usage() {
         "  redbean vault-verify <cartridge.rbn>\n"
         "  redbean knowledge-check <cartridge.rbn>\n"
         "  redbean knowledge-infer <cartridge.rbn>\n"
+        "  redbean retrieve <cartridge.rbn> <query> [limit]\n"
         "modalities: text, code, cad, audio, vision, agent, tool\n");
     return 2;
 }
@@ -242,6 +244,36 @@ int main(int argc, char** argv) {
                     result.inference.limit_reached ? "INCOMPLETE (limit reached)" : "COMPLETE",
                     result.inference.known_facts.size(), result.inference.derivations.size());
         return result.inference.limit_reached ? 3 : 0;
+    }
+
+    if (command == "retrieve") {
+        if (argc != 4 && argc != 5) return usage();
+        auto vault = load_vault(argv[2]);
+        if (!vault) return 1;
+        std::string error;
+        auto knowledge = rb::decode_knowledge_vault(*vault, &error);
+        if (!knowledge) {
+            std::fprintf(stderr, "redbean: knowledge schema invalid: %s\n", error.c_str());
+            return 1;
+        }
+        std::size_t limit = 20;
+        if (argc == 5) {
+            const auto parsed = parse_integer<unsigned long>(argv[4]);
+            if (!parsed || *parsed == 0) {
+                std::fprintf(stderr, "redbean: invalid limit (expected positive integer)\n");
+                return 2;
+            }
+            limit = static_cast<std::size_t>(*parsed);
+        }
+        const rb::RetrievalIndex index(*knowledge);
+        const auto matches = index.search(argv[3], limit);
+        for (const auto& match : matches) {
+            std::printf("%llu\t%s\t%zu\t%s\n", static_cast<unsigned long long>(match.block_index),
+                        match.is_rule ? "rule" : "fact", match.score, match.atom.c_str());
+        }
+        std::printf("%zu match(es) from %zu fact(s), %zu rule(s), %zu term(s)\n", matches.size(),
+                    index.fact_count(), index.rule_count(), index.term_count());
+        return 0;
     }
 
     if (command == "vault-list" || command == "vault-verify") {
