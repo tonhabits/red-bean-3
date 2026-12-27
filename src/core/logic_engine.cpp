@@ -129,6 +129,49 @@ InferenceResult LogicEngine::infer(const std::vector<std::string>& initial_facts
 
         for (std::size_t index = 0; index < rules.size(); ++index) {
             const auto& rule = rules[index];
+            bool has_negation = false;
+            for (const auto& premise : rule.premises) has_negation = has_negation || premise.starts_with('!');
+            if (has_negation) {
+                std::vector<std::string> positives;
+                std::vector<std::string> negatives;
+                for (const auto& premise : rule.premises) {
+                    if (premise.starts_with('!')) negatives.push_back(premise.substr(1));
+                    else positives.push_back(premise);
+                }
+                std::vector<Substitution> solutions;
+                Substitution start;
+                if (positives.empty()) solutions.push_back(start);
+                else semi_match(positives, 0, positives.size(), known_index, known_index, start, solutions,
+                                max_derived_facts + 1);
+                for (const auto& substitution : solutions) {
+                    bool blocked = false;
+                    for (const auto& negative : negatives) {
+                        const std::string atom = substitute_atom(negative, substitution);
+                        if (blocked) break;
+                        if (atom_has_variable(atom) || known.find(atom) != known.end()) blocked = true;
+                    }
+                    if (blocked) continue;
+                    const std::string conclusion = substitute_atom(rule.conclusion, substitution);
+                    if (atom_has_variable(conclusion) || known.find(conclusion) != known.end() ||
+                        produced_set.find(conclusion) != produced_set.end()) continue;
+                    if (result.derivations.size() == max_derived_facts) {
+                        result.limit_reached = true;
+                        for (const auto& fact : produced) known.insert(fact);
+                        result.known_facts.assign(known.begin(), known.end());
+                        return result;
+                    }
+                    std::vector<std::string> instantiated;
+                    instantiated.reserve(rule.premises.size());
+                    for (const auto& premise : rule.premises) {
+                        if (premise.starts_with('!')) instantiated.push_back("!" + substitute_atom(premise.substr(1), substitution));
+                        else instantiated.push_back(substitute_atom(premise, substitution));
+                    }
+                    result.derivations.push_back(Derivation{index, round, std::move(instantiated), conclusion});
+                    produced.push_back(conclusion);
+                    produced_set.insert(conclusion);
+                }
+                continue;
+            }
             if (!rule_has_variables(rule)) {
                 if (known.find(rule.conclusion) != known.end() || !rule_enabled(rule, known)) continue;
                 if (result.derivations.size() == max_derived_facts) {
