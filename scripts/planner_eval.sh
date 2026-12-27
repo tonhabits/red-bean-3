@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Evaluasi Planner end-to-end lewat CLI pada vault silsilah kecil (rantai 6 orang).
+# Evaluasi Planner + query (inference + plan) lewat CLI pada vault silsilah kecil (rantai 6 orang).
 # Pemakaian: bash scripts/planner_eval.sh [build/redbean]
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -52,6 +52,17 @@ done
 
 end=$(date +%s%N)
 
+query_ok=0
+for ((i = 0; i < N; i++)); do
+    for ((j = i + 1; j < N; j++)); do
+        if q=$("$REDBEAN" query "$VAULT" "ancestor:p$i:p$j" 2>&1) &&
+            grep -q '^INFERRED	yes$' <<<"$q" &&
+            grep -q '^PLAN	OK' <<<"$q"; then
+            query_ok=$((query_ok + 1))
+        fi
+    done
+done
+
 negative="rejected"
 if "$REDBEAN" plan "$VAULT" "ancestor:p5:p0" >/dev/null 2>&1; then
     negative="accepted"
@@ -63,5 +74,6 @@ avg_steps=$(awk -v s="$total_steps" -v n="$success" 'BEGIN { printf "%.2f", (n ?
 echo "vault_blocks=$blocks"
 echo "queries=$total success=$success failure=$((total - success))"
 echo "total_steps=$total_steps avg_steps=$avg_steps"
+echo "query_agreement=$query_ok/$total (INFERRED=yes dan PLAN=OK)"
 echo "negative_goal=$negative"
 echo "avg_plan_ms=$avg_ms (termasuk startup CLI redbean)"
