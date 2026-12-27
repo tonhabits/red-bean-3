@@ -1,5 +1,7 @@
 #include "core/logic_engine.hpp"
 
+#include "core/unify.hpp"
+
 #include <set>
 #include <stdexcept>
 
@@ -15,6 +17,30 @@ bool rule_enabled(const HornRule& rule, const std::set<std::string>& known) {
         if (known.find(premise) == known.end()) return false;
     }
     return true;
+}
+
+bool rule_has_variables(const HornRule& rule) {
+    if (atom_has_variable(rule.conclusion)) return true;
+    for (const auto& premise : rule.premises) {
+        if (atom_has_variable(premise)) return true;
+    }
+    return false;
+}
+
+void match_premises(const std::vector<std::string>& premises, std::size_t index,
+                    const std::vector<std::string>& known, Substitution& substitution,
+                    std::vector<Substitution>& solutions, std::size_t cap) {
+    if (solutions.size() >= cap) return;
+    if (index == premises.size()) {
+        solutions.push_back(substitution);
+        return;
+    }
+    for (const auto& fact : known) {
+        Substitution trial = substitution;
+        if (!unify_atom(premises[index], fact, trial)) continue;
+        match_premises(premises, index + 1, known, trial, solutions, cap);
+        if (solutions.size() >= cap) return;
+    }
 }
 
 } // namespace
@@ -41,15 +67,40 @@ InferenceResult LogicEngine::infer(const std::vector<std::string>& initial_facts
         bool changed = false;
         for (std::size_t index = 0; index < rules.size(); ++index) {
             const auto& rule = rules[index];
-            if (known.find(rule.conclusion) != known.end() || !rule_enabled(rule, known)) continue;
-            if (result.derivations.size() == max_derived_facts) {
-                result.limit_reached = true;
-                result.known_facts.assign(known.begin(), known.end());
-                return result;
+            if (!rule_has_variables(rule)) {
+                if (known.find(rule.conclusion) != known.end() || !rule_enabled(rule, known)) continue;
+                if (result.derivations.size() == max_derived_facts) {
+                    result.limit_reached = true;
+                    result.known_facts.assign(known.begin(), known.end());
+                    return result;
+                }
+                known.insert(rule.conclusion);
+                result.derivations.push_back(Derivation{index, round, rule.premises, rule.conclusion});
+                changed = true;
+                continue;
             }
-            known.insert(rule.conclusion);
-            result.derivations.push_back(Derivation{index, round, rule.premises, rule.conclusion});
-            changed = true;
+
+            const std::vector<std::string> known_vector(known.begin(), known.end());
+            std::vector<Substitution> solutions;
+            Substitution start;
+            match_premises(rule.premises, 0, known_vector, start, solutions, max_derived_facts + 1);
+            for (const auto& substitution : solutions) {
+                const std::string conclusion = substitute_atom(rule.conclusion, substitution);
+                if (atom_has_variable(conclusion) || known.find(conclusion) != known.end()) continue;
+                if (result.derivations.size() == max_derived_facts) {
+                    result.limit_reached = true;
+                    result.known_facts.assign(known.begin(), known.end());
+                    return result;
+                }
+                std::vector<std::string> instantiated;
+                instantiated.reserve(rule.premises.size());
+                for (const auto& premise : rule.premises) {
+                    instantiated.push_back(substitute_atom(premise, substitution));
+                }
+                known.insert(conclusion);
+                result.derivations.push_back(Derivation{index, round, std::move(instantiated), conclusion});
+                changed = true;
+            }
         }
         if (!changed) {
             result.known_facts.assign(known.begin(), known.end());
@@ -58,7 +109,8 @@ InferenceResult LogicEngine::infer(const std::vector<std::string>& initial_facts
     }
 
     for (const auto& rule : rules) {
-        if (known.find(rule.conclusion) == known.end() && rule_enabled(rule, known)) {
+        if (!rule_has_variables(rule) && known.find(rule.conclusion) == known.end() &&
+            rule_enabled(rule, known)) {
             result.limit_reached = true;
             break;
         }
