@@ -16,6 +16,7 @@ add_library(redbean_core
   src/core/sha256.cpp
   src/core/logic_engine.cpp
   src/core/grounded_reasoner.cpp
+  src/core/planner.cpp
   src/core/retrieval_index.cpp
   src/vault/merkle_vault.cpp
   src/vault/knowledge_codec.cpp
@@ -27,7 +28,7 @@ add_executable(redbean src/main.cpp)
 target_link_libraries(redbean PRIVATE redbean_core)
 
 enable_testing()
-foreach(t test_crc64 test_sha256 test_logic_engine test_grounded_reasoner test_merkle_vault test_knowledge_codec test_vault_store test_retrieval_index)
+foreach(t test_crc64 test_sha256 test_logic_engine test_grounded_reasoner test_merkle_vault test_knowledge_codec test_vault_store test_retrieval_index test_planner)
   add_executable(${t} tests/${t}.cpp)
   target_link_libraries(${t} PRIVATE redbean_core)
   add_test(NAME ${t} COMMAND ${t})

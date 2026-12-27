@@ -2,6 +2,7 @@
 #define _CRT_SECURE_NO_WARNINGS
 #endif
 #include "core/crc64.hpp"
+#include "core/planner.hpp"
 #include "core/retrieval_index.hpp"
 #include "core/sha256.hpp"
 #include "vault/knowledge_codec.hpp"
@@ -37,6 +38,7 @@ int usage() {
         "  redbean knowledge-check <cartridge.rbn>\n"
         "  redbean knowledge-infer <cartridge.rbn>\n"
         "  redbean retrieve <cartridge.rbn> <query> [limit]\n"
+        "  redbean plan <cartridge.rbn> <goal>\n"
         "modalities: text, code, cad, audio, vision, agent, tool\n");
     return 2;
 }
@@ -274,6 +276,37 @@ int main(int argc, char** argv) {
         std::printf("%zu match(es) from %zu fact(s), %zu rule(s), %zu term(s)\n", matches.size(),
                     index.fact_count(), index.rule_count(), index.term_count());
         return 0;
+    }
+
+    if (command == "plan") {
+        if (argc != 4) return usage();
+        auto vault = load_vault(argv[2]);
+        if (!vault) return 1;
+        std::string error;
+        auto knowledge = rb::decode_knowledge_vault(*vault, &error);
+        if (!knowledge) {
+            std::fprintf(stderr, "redbean: knowledge schema invalid: %s\n", error.c_str());
+            return 1;
+        }
+        const rb::Planner planner(*knowledge);
+        const auto result = planner.plan(argv[3]);
+        if (result.success) {
+            for (std::size_t i = 0; i < result.steps.size(); ++i) {
+                const auto& step = result.steps[i];
+                std::printf("STEP %zu\trule_block=%llu\t", i + 1,
+                            static_cast<unsigned long long>(step.rule_block_index));
+                for (std::size_t p = 0; p < step.premises.size(); ++p) {
+                    if (p) std::printf(",");
+                    std::printf("%s", step.premises[p].c_str());
+                }
+                std::printf(" => %s\n", step.conclusion.c_str());
+            }
+            std::printf("PLAN OK: %zu step(s) for %s\n", result.steps.size(), argv[3]);
+            return 0;
+        }
+        std::printf("NO_PLAN: %s\n", argv[3]);
+        for (const auto& atom : result.missing) std::printf("MISSING\t%s\n", atom.c_str());
+        return 4;
     }
 
     if (command == "vault-list" || command == "vault-verify") {
