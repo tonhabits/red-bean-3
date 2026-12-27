@@ -2,6 +2,7 @@
 
 #include "core/unify.hpp"
 
+#include <map>
 #include <set>
 #include <stdexcept>
 
@@ -27,19 +28,37 @@ bool rule_has_variables(const HornRule& rule) {
     return false;
 }
 
+std::string predicate_of(const std::string& atom) {
+    const auto colon = atom.find(':');
+    return colon == std::string::npos ? atom : atom.substr(0, colon);
+}
+
 void match_premises(const std::vector<std::string>& premises, std::size_t index,
-                    const std::vector<std::string>& known, Substitution& substitution,
+                    const std::map<std::string, std::vector<std::string>>& by_predicate,
+                    const std::vector<std::string>& all_known, Substitution& substitution,
                     std::vector<Substitution>& solutions, std::size_t cap) {
     if (solutions.size() >= cap) return;
     if (index == premises.size()) {
         solutions.push_back(substitution);
         return;
     }
-    for (const auto& fact : known) {
+    const std::string predicate = predicate_of(premises[index]);
+    const auto extend = [&](const std::string& fact) -> bool {
         Substitution trial = substitution;
-        if (!unify_atom(premises[index], fact, trial)) continue;
-        match_premises(premises, index + 1, known, trial, solutions, cap);
-        if (solutions.size() >= cap) return;
+        if (!unify_atom(premises[index], fact, trial)) return false;
+        match_premises(premises, index + 1, by_predicate, all_known, trial, solutions, cap);
+        return solutions.size() >= cap;
+    };
+    if (is_variable_token(predicate)) {
+        for (const auto& fact : all_known) {
+            if (extend(fact)) return;
+        }
+        return;
+    }
+    const auto bucket = by_predicate.find(predicate);
+    if (bucket == by_predicate.end()) return;
+    for (const auto& fact : bucket->second) {
+        if (extend(fact)) return;
     }
 }
 
@@ -81,9 +100,11 @@ InferenceResult LogicEngine::infer(const std::vector<std::string>& initial_facts
             }
 
             const std::vector<std::string> known_vector(known.begin(), known.end());
+            std::map<std::string, std::vector<std::string>> by_predicate;
+            for (const auto& fact : known_vector) by_predicate[predicate_of(fact)].push_back(fact);
             std::vector<Substitution> solutions;
             Substitution start;
-            match_premises(rule.premises, 0, known_vector, start, solutions, max_derived_facts + 1);
+            match_premises(rule.premises, 0, by_predicate, known_vector, start, solutions, max_derived_facts + 1);
             for (const auto& substitution : solutions) {
                 const std::string conclusion = substitute_atom(rule.conclusion, substitution);
                 if (atom_has_variable(conclusion) || known.find(conclusion) != known.end()) continue;
