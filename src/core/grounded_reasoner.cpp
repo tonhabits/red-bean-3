@@ -34,6 +34,7 @@ GroundedInferenceResult GroundedReasoner::infer(const std::vector<SourcedFact>& 
         std::set<std::uint64_t> supports;
         supports.insert(sourced_rules[derivation.rule_index].source_block_index);
         for (const auto& premise : derivation.premises) {
+            if (!premise.empty() && premise.front() == '!') continue;
             const auto found = support_by_proposition.find(premise);
             if (found == support_by_proposition.end()) {
                 throw std::logic_error("inference derivation refers to an unsupported premise");

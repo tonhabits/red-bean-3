@@ -58,6 +58,18 @@ int main() {
     const auto impossible = planner.plan("path:e:a");
     check(!impossible.success, "planner/variable-impossible");
 
+    const std::vector<rb::HornRule> neg_rules{
+        {{"edge:?x:?y", "!blocked:?y"}, "safe:?x:?y"},
+    };
+    const auto neg_result = engine.infer({"edge:a:b", "edge:b:c", "blocked:b"}, neg_rules);
+    check(has_fact(neg_result, "safe:b:c"), "negation/derives-unblocked");
+    check(!has_fact(neg_result, "safe:a:b"), "negation/blocks");
+
+    const std::vector<rb::HornRule> ground_neg{{{"bird:tweety", "!penguin:tweety"}, "can-fly:tweety"}};
+    check(has_fact(engine.infer({"bird:tweety"}, ground_neg), "can-fly:tweety"), "negation/ground-derives");
+    check(!has_fact(engine.infer({"bird:tweety", "penguin:tweety"}, ground_neg), "can-fly:tweety"),
+          "negation/ground-blocks");
+
     if (failures == 0) std::printf("OK datalog\n");
     return failures == 0 ? 0 : 1;
 }

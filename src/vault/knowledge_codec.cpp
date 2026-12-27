@@ -22,7 +22,7 @@ bool is_atom(std::string_view atom) {
     for (const unsigned char byte : atom) {
         const bool alpha = (byte >= 'A' && byte <= 'Z') || (byte >= 'a' && byte <= 'z');
         const bool digit = byte >= '0' && byte <= '9';
-        if (!alpha && !digit && byte != ':' && byte != '_' && byte != '-' && byte != '.' && byte != '?') return false;
+        if (!alpha && !digit && byte != ':' && byte != '_' && byte != '-' && byte != '.' && byte != '?' && byte != '!') return false;
     }
     return true;
 }

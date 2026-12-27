@@ -40,6 +40,7 @@ int usage() {
         "  redbean retrieve <cartridge.rbn> <query> [limit]\n"
         "  redbean plan <cartridge.rbn> <goal>\n"
         "  redbean query <cartridge.rbn> <goal>\n"
+        "  redbean count <cartridge.rbn> <pattern>\n"
         "  redbean reinforce <cartridge.rbn>\n"
         "modalities: text, code, cad, audio, vision, agent, tool\n");
     return 2;
@@ -310,6 +311,27 @@ int main(int argc, char** argv) {
         }
         std::printf("APPENDED\t%zu\n", appended);
         std::printf("TOTAL_BLOCKS\t%zu\n", vault->block_count());
+        return 0;
+    }
+
+    if (command == "count") {
+        if (argc != 4) return usage();
+        auto vault = load_vault(argv[2]);
+        if (!vault) return 1;
+        std::string error;
+        auto knowledge = rb::decode_knowledge_vault(*vault, &error);
+        if (!knowledge) {
+            std::fprintf(stderr, "redbean: knowledge schema invalid: %s\n", error.c_str());
+            return 1;
+        }
+        const rb::GroundedReasoner reasoner;
+        const auto inferred = reasoner.infer(knowledge->facts, knowledge->rules);
+        std::size_t count = 0;
+        for (const auto& fact : inferred.inference.known_facts) {
+            rb::Substitution substitution;
+            if (rb::unify_atom(argv[3], fact, substitution)) ++count;
+        }
+        std::printf("COUNT\t%zu\n", count);
         return 0;
     }
 
