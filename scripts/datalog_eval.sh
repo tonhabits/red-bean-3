@@ -32,6 +32,10 @@ query=$("$REDBEAN" query "$VAULT" "path:n0:n$((N - 1))" 2>&1) && qrc=0 || qrc=$?
 neg_rc=0
 "$REDBEAN" query "$VAULT" "path:n$((N - 1)):n0" >/dev/null 2>&1 || neg_rc=$?
 
+varq=$("$REDBEAN" query "$VAULT" "path:n0:?y" 2>&1) && vrc=0 || vrc=$?
+var_count=$(awk -F"\t" '$1 == "MATCH"' <<<"$varq" | wc -l)
+
+echo "variable_query_matches=$var_count (harapan $((N - 1))), rc=$vrc"
 ms=$(awk -v ns="$((end - start))" 'BEGIN { printf "%.3f", ns / 1000000 }')
 echo "derived_path_facts=$derived (harapan $((N * (N - 1) / 2)))"
 echo "knowledge_infer_ms=$ms (termasuk startup CLI)"
