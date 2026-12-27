@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <iterator>
 #include <string_view>
 #include <utility>
 
@@ -70,28 +71,27 @@ std::vector<RetrievalMatch> RetrievalIndex::search(const std::string& query, std
     if (limit == 0) return matches;
 
     const std::string normalized = lower(query);
-    std::set<std::string> query_tokens;
-    for (auto token : tokenize(query)) query_tokens.insert(std::move(token));
+    std::vector<std::string> query_tokens = tokenize(query);
+    std::sort(query_tokens.begin(), query_tokens.end());
+    query_tokens.erase(std::unique(query_tokens.begin(), query_tokens.end()), query_tokens.end());
     if (normalized.empty() && query_tokens.empty()) return matches;
 
-    std::set<std::size_t> candidates;
-    bool first_token = true;
-    for (const auto& token : query_tokens) {
-        const auto it = postings_.find(token);
+    std::vector<std::size_t> candidates;
+    for (std::size_t i = 0; i < query_tokens.size(); ++i) {
+        const auto it = postings_.find(query_tokens[i]);
         if (it == postings_.end()) {
             candidates.clear();
             break;
         }
-        if (first_token) {
-            candidates.insert(it->second.begin(), it->second.end());
-            first_token = false;
-        } else {
-            std::set<std::size_t> intersection;
-            for (const std::size_t id : it->second) {
-                if (candidates.contains(id)) intersection.insert(id);
-            }
-            candidates.swap(intersection);
+        if (i == 0) {
+            candidates = it->second;
+            continue;
         }
+        std::vector<std::size_t> intersection;
+        intersection.reserve(std::min(candidates.size(), it->second.size()));
+        std::set_intersection(candidates.begin(), candidates.end(), it->second.begin(), it->second.end(),
+                              std::back_inserter(intersection));
+        candidates.swap(intersection);
         if (candidates.empty()) break;
     }
 
