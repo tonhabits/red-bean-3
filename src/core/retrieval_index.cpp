@@ -62,6 +62,7 @@ RetrievalIndex::RetrievalIndex(const KnowledgeBase& knowledge) {
 
 void RetrievalIndex::index_record(Record record) {
     const std::size_t id = records_.size();
+    exact_[lower(record.atom)].push_back(id);
     for (const auto& token : record.tokens) postings_[token].push_back(id);
     records_.push_back(std::move(record));
 }
@@ -77,7 +78,10 @@ std::vector<RetrievalMatch> RetrievalIndex::search(const std::string& query, std
     if (normalized.empty() && query_tokens.empty()) return matches;
 
     std::vector<std::size_t> candidates;
-    for (std::size_t i = 0; i < query_tokens.size(); ++i) {
+    const auto exact = exact_.find(normalized);
+    const bool has_exact = exact != exact_.end();
+    if (has_exact) candidates = exact->second;
+    for (std::size_t i = 0; !has_exact && i < query_tokens.size(); ++i) {
         const auto it = postings_.find(query_tokens[i]);
         if (it == postings_.end()) {
             candidates.clear();

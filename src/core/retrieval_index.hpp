@@ -45,6 +45,7 @@ class RetrievalIndex {
     std::size_t rule_count_ = 0;
     std::vector<Record> records_;
     std::map<std::string, std::vector<std::size_t>> postings_;
+    std::map<std::string, std::vector<std::size_t>> exact_;
 };
 
 } // namespace rb
