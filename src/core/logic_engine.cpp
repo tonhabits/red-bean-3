@@ -33,30 +33,40 @@ std::string predicate_of(const std::string& atom) {
     return colon == std::string::npos ? atom : atom.substr(0, colon);
 }
 
-void match_premises(const std::vector<std::string>& premises, std::size_t index,
-                    const std::map<std::string, std::vector<std::string>>& by_predicate,
-                    const std::vector<std::string>& all_known, Substitution& substitution,
-                    std::vector<Substitution>& solutions, std::size_t cap) {
+struct FactIndex {
+    std::vector<std::string> all;
+    std::map<std::string, std::vector<std::string>> by_predicate;
+
+    void add(const std::string& fact) {
+        all.push_back(fact);
+        by_predicate[predicate_of(fact)].push_back(fact);
+    }
+};
+
+void semi_match(const std::vector<std::string>& premises, std::size_t index, std::size_t join_index,
+                const FactIndex& known, const FactIndex& delta, Substitution& substitution,
+                std::vector<Substitution>& solutions, std::size_t cap) {
     if (solutions.size() >= cap) return;
     if (index == premises.size()) {
         solutions.push_back(substitution);
         return;
     }
+    const FactIndex& source = index == join_index ? delta : known;
     const std::string predicate = predicate_of(premises[index]);
     const auto extend = [&](const std::string& fact) -> bool {
         Substitution trial = substitution;
         if (!unify_atom(premises[index], fact, trial)) return false;
-        match_premises(premises, index + 1, by_predicate, all_known, trial, solutions, cap);
+        semi_match(premises, index + 1, join_index, known, delta, trial, solutions, cap);
         return solutions.size() >= cap;
     };
     if (is_variable_token(predicate)) {
-        for (const auto& fact : all_known) {
+        for (const auto& fact : source.all) {
             if (extend(fact)) return;
         }
         return;
     }
-    const auto bucket = by_predicate.find(predicate);
-    if (bucket == by_predicate.end()) return;
+    const auto bucket = source.by_predicate.find(predicate);
+    if (bucket == source.by_predicate.end()) return;
     for (const auto& fact : bucket->second) {
         if (extend(fact)) return;
     }
@@ -80,10 +90,16 @@ InferenceResult LogicEngine::infer(const std::vector<std::string>& initial_facts
     }
 
     InferenceResult result;
+    FactIndex known_index;
+    for (const auto& fact : known) known_index.add(fact);
+    FactIndex delta_index = known_index;
+
     std::size_t round = 0;
     while (round < max_rounds) {
         ++round;
-        bool changed = false;
+        std::vector<std::string> produced;
+        std::set<std::string> produced_set;
+
         for (std::size_t index = 0; index < rules.size(); ++index) {
             const auto& rule = rules[index];
             if (!rule_has_variables(rule)) {
@@ -94,39 +110,50 @@ InferenceResult LogicEngine::infer(const std::vector<std::string>& initial_facts
                     return result;
                 }
                 known.insert(rule.conclusion);
+                known_index.add(rule.conclusion);
+                produced.push_back(rule.conclusion);
+                produced_set.insert(rule.conclusion);
                 result.derivations.push_back(Derivation{index, round, rule.premises, rule.conclusion});
-                changed = true;
                 continue;
             }
 
-            const std::vector<std::string> known_vector(known.begin(), known.end());
-            std::map<std::string, std::vector<std::string>> by_predicate;
-            for (const auto& fact : known_vector) by_predicate[predicate_of(fact)].push_back(fact);
-            std::vector<Substitution> solutions;
-            Substitution start;
-            match_premises(rule.premises, 0, by_predicate, known_vector, start, solutions, max_derived_facts + 1);
-            for (const auto& substitution : solutions) {
-                const std::string conclusion = substitute_atom(rule.conclusion, substitution);
-                if (atom_has_variable(conclusion) || known.find(conclusion) != known.end()) continue;
-                if (result.derivations.size() == max_derived_facts) {
-                    result.limit_reached = true;
-                    result.known_facts.assign(known.begin(), known.end());
-                    return result;
+            for (std::size_t join = 0; join < rule.premises.size(); ++join) {
+                std::vector<Substitution> solutions;
+                Substitution start;
+                semi_match(rule.premises, 0, join, known_index, delta_index, start, solutions,
+                           max_derived_facts + 1);
+                for (const auto& substitution : solutions) {
+                    const std::string conclusion = substitute_atom(rule.conclusion, substitution);
+                    if (atom_has_variable(conclusion) || known.find(conclusion) != known.end() ||
+                        produced_set.find(conclusion) != produced_set.end()) continue;
+                    if (result.derivations.size() == max_derived_facts) {
+                        result.limit_reached = true;
+                        for (const auto& fact : produced) known.insert(fact);
+                        result.known_facts.assign(known.begin(), known.end());
+                        return result;
+                    }
+                    std::vector<std::string> instantiated;
+                    instantiated.reserve(rule.premises.size());
+                    for (const auto& premise : rule.premises) {
+                        instantiated.push_back(substitute_atom(premise, substitution));
+                    }
+                    result.derivations.push_back(Derivation{index, round, std::move(instantiated), conclusion});
+                    produced.push_back(conclusion);
+                    produced_set.insert(conclusion);
                 }
-                std::vector<std::string> instantiated;
-                instantiated.reserve(rule.premises.size());
-                for (const auto& premise : rule.premises) {
-                    instantiated.push_back(substitute_atom(premise, substitution));
-                }
-                known.insert(conclusion);
-                result.derivations.push_back(Derivation{index, round, std::move(instantiated), conclusion});
-                changed = true;
             }
         }
-        if (!changed) {
+
+        if (produced.empty()) {
             result.known_facts.assign(known.begin(), known.end());
             return result;
         }
+        delta_index = FactIndex{};
+        for (const auto& fact : produced) {
+            known_index.add(fact);
+            delta_index.add(fact);
+        }
+        known.insert(produced.begin(), produced.end());
     }
 
     for (const auto& rule : rules) {
