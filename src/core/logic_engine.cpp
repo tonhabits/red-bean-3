@@ -36,10 +36,16 @@ std::string predicate_of(const std::string& atom) {
 struct FactIndex {
     std::vector<std::string> all;
     std::map<std::string, std::vector<std::string>> by_predicate;
+    std::map<std::string, std::map<std::size_t, std::map<std::string, std::vector<std::string>>>> by_argument;
 
     void add(const std::string& fact) {
         all.push_back(fact);
         by_predicate[predicate_of(fact)].push_back(fact);
+        const auto tokens = split_atom(fact);
+        if (tokens.empty()) return;
+        for (std::size_t pos = 1; pos < tokens.size(); ++pos) {
+            by_argument[tokens[0]][pos][tokens[pos]].push_back(fact);
+        }
     }
 };
 
@@ -61,6 +67,27 @@ void semi_match(const std::vector<std::string>& premises, std::size_t index, std
     };
     if (is_variable_token(predicate)) {
         for (const auto& fact : source.all) {
+            if (extend(fact)) return;
+        }
+        return;
+    }
+    const auto pattern_tokens = split_atom(premises[index]);
+    for (std::size_t pos = 1; pos < pattern_tokens.size(); ++pos) {
+        std::string value;
+        if (is_variable_token(pattern_tokens[pos])) {
+            const auto bound = substitution.find(pattern_tokens[pos]);
+            if (bound == substitution.end()) continue;
+            value = bound->second;
+        } else {
+            value = pattern_tokens[pos];
+        }
+        const auto pred_it = source.by_argument.find(predicate);
+        if (pred_it == source.by_argument.end()) return;
+        const auto pos_it = pred_it->second.find(pos);
+        if (pos_it == pred_it->second.end()) return;
+        const auto value_it = pos_it->second.find(value);
+        if (value_it == pos_it->second.end()) return;
+        for (const auto& fact : value_it->second) {
             if (extend(fact)) return;
         }
         return;
