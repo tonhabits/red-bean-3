@@ -326,6 +326,17 @@ int main(int argc, char** argv) {
         const std::string goal = argv[3];
         const rb::GroundedReasoner reasoner;
         const auto inferred = reasoner.infer(knowledge->facts, knowledge->rules);
+        if (rb::atom_has_variable(goal)) {
+            std::size_t match_count = 0;
+            for (const auto& fact : inferred.inference.known_facts) {
+                rb::Substitution substitution;
+                if (!rb::unify_atom(goal, fact, substitution)) continue;
+                std::printf("MATCH\t%s\n", fact.c_str());
+                ++match_count;
+            }
+            std::printf("MATCHES\t%zu\n", match_count);
+            return match_count > 0 ? 0 : 4;
+        }
         bool derived = false;
         std::string sources;
         for (std::size_t i = 0; i < inferred.inference.known_facts.size(); ++i) {
