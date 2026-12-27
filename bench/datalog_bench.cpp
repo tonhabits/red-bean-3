@@ -22,7 +22,7 @@ int main(int argc, char** argv) {
 
     const rb::LogicEngine engine;
     const auto start = std::chrono::steady_clock::now();
-    const auto result = engine.infer(facts, rules);
+    const auto result = engine.infer(facts, rules, 1000000, 100000);
     const auto end = std::chrono::steady_clock::now();
 
     std::size_t path_facts = 0;
