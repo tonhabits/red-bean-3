@@ -1,6 +1,6 @@
 #pragma once
 
-#include "vault/knowledge_codec.hpp"
+#include "core/retrieval_index.hpp"
 
 #include <cstdint>
 #include <map>
@@ -36,7 +36,8 @@ class Planner {
                  std::vector<PlanStep>& steps) const;
 
     std::set<std::string> facts_;
-    std::map<std::string, std::vector<SourcedRule>> rules_by_conclusion_;
+    std::map<std::uint64_t, SourcedRule> rules_by_block_;
+    RetrievalIndex index_;
 };
 
 } // namespace rb
